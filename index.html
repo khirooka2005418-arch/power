@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<!-- ホーム画面に追加すると、アドレスバーなしの全画面で開く -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="電源">
+<meta name="theme-color" content="#000">
+<title>電源</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; overscroll-behavior:none; touch-action:none;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+    font-family:-apple-system, "SF Pro Text", "Hiragino Sans", sans-serif; }
+  #ui { position:fixed; inset:0; background:linear-gradient(#45484f, #24262b 60%, #1a1b1f); transition:opacity .5s; }
+  .track { position:absolute; left:50%; transform:translateX(-50%); width:min(290px, 80vw); height:64px; border-radius:32px;
+    background:rgba(255,255,255,.18); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); }
+  .knob { position:absolute; left:4px; top:4px; width:56px; height:56px; border-radius:50%; background:#fff;
+    display:flex; align-items:center; justify-content:center; z-index:1; }
+  .track span { position:absolute; left:68px; right:12px; top:0; line-height:64px; text-align:center; font-size:17px; font-weight:400;
+    background:linear-gradient(90deg, rgba(255,255,255,.45) 35%, #fff 50%, rgba(255,255,255,.45) 65%) 0 0/300% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 2.6s linear infinite; }
+  @keyframes shine { from { background-position:100% 0 } to { background-position:0 0 } }
+  #off { top:calc(env(safe-area-inset-top) + 56px); }
+  #med { top:52%; }
+  #sos { top:calc(52% + 84px); }
+  #sos .knob { background:#ff3b30; color:#fff; font-size:15px; font-weight:700; }
+  #cancel { position:absolute; left:50%; bottom:calc(env(safe-area-inset-bottom) + 56px); transform:translateX(-50%);
+    text-align:center; color:#fff; font-size:15px; }
+  #cancel div { width:68px; height:68px; margin:0 auto 8px; border-radius:50%; background:rgba(255,255,255,.18);
+    -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); display:flex; align-items:center; justify-content:center; }
+  #cancel:active div { background:rgba(255,255,255,.35); }
+  #spin { position:fixed; left:50%; top:50%; width:36px; height:36px; margin:-18px; opacity:0; transition:opacity .3s;
+    animation:spin .8s steps(8) infinite; }
+  #spin i { position:absolute; left:16px; top:0; width:4px; height:10px; border-radius:2px; background:#fff; transform-origin:2px 18px; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="track" id="off" data-act="off">
+    <div class="knob"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></div>
+    <span>スライドで電源オフ</span>
+  </div>
+  <div class="track" id="med">
+    <div class="knob"><svg width="26" height="26" viewBox="0 0 24 24" fill="#ff3b30"><path d="M10 2h4v6.5l5.6-3.3 2 3.5L16 12l5.6 3.3-2 3.5L14 15.5V22h-4v-6.5l-5.6 3.3-2-3.5L8 12 2.4 8.7l2-3.5L10 8.5z"/></svg></div>
+    <span>メディカルID</span>
+  </div>
+  <div class="track" id="sos">
+    <div class="knob">SOS</div>
+    <span>緊急SOS</span>
+  </div>
+  <div id="cancel">
+    <div><svg width="26" height="26" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></div>
+    キャンセル
+  </div>
+</div>
+<div id="spin"></div>
+<script>
+  const ui = document.getElementById('ui'), spin = document.getElementById('spin');
+  for (let i = 0; i < 8; i++) spin.innerHTML += `<i style="transform:rotate(${i * 45}deg);opacity:${1 - i * 0.11}"></i>`;
+  let timer;
+
+  document.querySelectorAll('.track').forEach(t => {
+    const k = t.querySelector('.knob'), s = t.querySelector('span');
+    let x0 = null, dx = 0, max = 0;
+    k.addEventListener('pointerdown', e => {
+      x0 = e.clientX; max = t.clientWidth - k.offsetWidth - 8;
+      k.setPointerCapture(e.pointerId); k.style.transition = 'none';
+    });
+    k.addEventListener('pointermove', e => {
+      if (x0 === null) return;
+      dx = Math.min(max, Math.max(0, e.clientX - x0));
+      k.style.transform = `translateX(${dx}px)`;
+      s.style.opacity = Math.max(0, 1 - dx / max * 1.6);
+    });
+    const up = () => {
+      if (x0 === null) return;
+      x0 = null; k.style.transition = 'transform .3s';
+      // 電源オフだけ実行。他のスライダーは端まで行っても戻るだけ
+      if (dx >= max - 2 && t.dataset.act === 'off') powerOff();
+      else { k.style.transform = ''; s.style.opacity = ''; }
+      dx = 0;
+    };
+    k.addEventListener('pointerup', up);
+    k.addEventListener('pointercancel', up);
+  });
+
+  function powerOff() {
+    ui.style.opacity = 0; ui.style.pointerEvents = 'none';
+    timer = setTimeout(() => {
+      spin.style.opacity = 1;
+      timer = setTimeout(() => spin.style.opacity = 0, 3500);
+    }, 500);
+  }
+
+  function reset() {
+    clearTimeout(timer);
+    spin.style.opacity = 0; ui.style.opacity = 1; ui.style.pointerEvents = '';
+    document.querySelectorAll('.knob').forEach(k => { k.style.transition = 'none'; k.style.transform = ''; });
+    document.querySelectorAll('.track span').forEach(s => s.style.opacity = '');
+  }
+  // 閉じてもう一度開いたら、また電源オフ画面から
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reset(); });
+  addEventListener('pageshow', reset);
+</script>
+</body>
+</html>
